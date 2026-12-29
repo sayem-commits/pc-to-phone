@@ -1,0 +1,108 @@
+name: Build
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 11
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "11"
+
+      - name: Set up Android SDK
+        run: |
+          echo "ANDROID_HOME=${ANDROID_HOME}" >> "$GITHUB_ENV"
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "${SDKMANAGER}" ]; then
+            SDKMANAGER="$(find "${ANDROID_HOME}" -type f -name sdkmanager | head -n 1)"
+          fi
+          yes | "${SDKMANAGER}" --licenses > /dev/null
+          "${SDKMANAGER}" "platforms;android-28" "build-tools;28.0.3"
+
+      - name: Build debug APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: gnirehtet-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+  build-windows-rust:
+    name: Build Windows Rust executable
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install MinGW cross-compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-x86-64
+
+      - name: Add Windows Rust target
+        run: rustup target add x86_64-pc-windows-gnu
+
+      - name: Configure Cargo linker and archiver
+        run: |
+          mkdir -p relay-rust/.cargo
+          cat > relay-rust/.cargo/config.toml <<'EOF'
+          [target.x86_64-pc-windows-gnu]
+          linker = "x86_64-w64-mingw32-gcc"
+          ar = "x86_64-w64-mingw32-gcc-ar"
+          EOF
+
+      - name: Build gnirehtet.exe
+        working-directory: relay-rust
+        run: cargo build --release --target=x86_64-pc-windows-gnu
+
+      - name: Upload Windows executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: gnirehtet-exe
+          path: relay-rust/target/x86_64-pc-windows-gnu/release/gnirehtet.exe
+          if-no-files-found: error
+
+  package-and-release:
+    name: Package and release
+    needs:
+      - build-android
+      - build-windows-rust
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: package
+          pattern: gnirehtet-*
+          merge-multiple: true
+
+      - name: Add autorun script
+        run: |
+          printf '@echo off\r\ngnirehtet.exe autorun\r\npause\r\n' > package/gnirehtet-autorun.cmd
+
+      - name: Create package archive
+        run: |
+          cd package
+          zip -r ../gnirehtet-package.zip .
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: gnirehtet-package
+          path: gnirehtet-package.zip
+          if-no-files-found: error
