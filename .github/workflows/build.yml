@@ -21,14 +21,18 @@ jobs:
           java-version: "11"
 
       - name: Set up Android SDK
+        # sdkmanager (cmdline-tools 12.0 on the runner image) needs JDK 17; Gradle 5.x
+        # for this project runs on JDK 11 (set up above), so only the SDK tools use JDK 17.
         run: |
-          S="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
-          printf '::warning::A=%s J=%s java=%s ver=%s prim=%s\n' "${ANDROID_HOME}" "${JAVA_HOME}" "$(command -v java)" "$(java -version 2>&1 | head -n1)" "$([ -x "$S" ] && echo y || echo n)"
-          OUT=$(timeout 120 bash -c 'yes | "$1" --licenses' _ "${S}" 2>&1); RC=$?
-          printf '::warning::LIC rc=%s out=%s\n' "$RC" "$(printf '%s' "$OUT" | head -c 400 | tr '\n' '|')"
-          OUT3=$(timeout 300 "${S}" --install "platforms;android-28" "build-tools;28.0.3" 2>&1); RC3=$?
-          printf '::warning::INST rc=%s out=%s\n' "$RC3" "$(printf '%s' "$OUT3" | tail -c 400 | tr '\n' '|')"
-          exit 1
+          export JAVA_HOME="${JAVA_HOME_17_X64}"
+          export PATH="${JAVA_HOME}/bin:${PATH}"
+          echo "ANDROID_HOME=${ANDROID_HOME}" >> "$GITHUB_ENV"
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "${SDKMANAGER}" ]; then
+            SDKMANAGER="$(find "${ANDROID_HOME}" -type f -name sdkmanager | head -n 1)"
+          fi
+          yes | "${SDKMANAGER}" --licenses > /dev/null || true
+          "${SDKMANAGER}" "platforms;android-28" "build-tools;28.0.3"
 
       - name: Build debug APK
         run: |
