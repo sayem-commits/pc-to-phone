@@ -22,24 +22,12 @@ jobs:
 
       - name: Set up Android SDK
         run: |
-          info() { printf '::warning::%s\n' "$1"; }
-          info "ANDROID_HOME=[${ANDROID_HOME}]"
-          info "ANDROID_SDK_ROOT=[${ANDROID_SDK_ROOT}]"
-          info "JAVA_HOME=[${JAVA_HOME}]"
-          info "java=$(command -v java || echo none)"
-          info "java_ver=$(java -version 2>&1 | head -n 1)"
           S="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
-          info "primary=$([ -x "${S}" ] && echo yes || echo no)"
-          info "on_path=$(command -v sdkmanager || echo none)"
-          info "cmdline_dirs=$(ls -d "${ANDROID_HOME}"/cmdline-tools/*/ 2>/dev/null | tr '\n' ' ')"
+          printf '::warning::A=%s J=%s java=%s ver=%s prim=%s\n' "${ANDROID_HOME}" "${JAVA_HOME}" "$(command -v java)" "$(java -version 2>&1 | head -n1)" "$([ -x "$S" ] && echo y || echo n)"
           OUT=$(timeout 120 bash -c 'yes | "$1" --licenses' _ "${S}" 2>&1); RC=$?
-          info "licenses_rc=${RC}"
-          info "licenses_out=$(printf '%s' "${OUT}" | head -n 8 | tr '\n' '|')"
-          OUT2=$(timeout 120 bash -c '(yes 2>/dev/null || true) | "$1" --licenses' _ "${S}" 2>&1); RC2=$?
-          info "licenses_rc_safe=${RC2}"
+          printf '::warning::LIC rc=%s out=%s\n' "$RC" "$(printf '%s' "$OUT" | head -c 400 | tr '\n' '|')"
           OUT3=$(timeout 300 "${S}" --install "platforms;android-28" "build-tools;28.0.3" 2>&1); RC3=$?
-          info "install_rc=${RC3}"
-          info "install_out=$(printf '%s' "${OUT3}" | tail -n 8 | tr '\n' '|')"
+          printf '::warning::INST rc=%s out=%s\n' "$RC3" "$(printf '%s' "$OUT3" | tail -c 400 | tr '\n' '|')"
           exit 1
 
       - name: Build debug APK
